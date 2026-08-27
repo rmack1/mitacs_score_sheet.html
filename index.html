@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spelling & Story Coder</title>
+<style>
+  :root{
+    --bg:#f2f8f3; --panel:#ffffff; --border:#cfe3d2; --text:#1e2b21; --muted:#5c6b60;
+    --accent:#2f9e44; --accent-light:#e6f7ea; --good:#2f9e44; --bad:#e03131; --warn:#e8890c;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background:var(--bg); color:var(--text); margin:0; padding:24px;
+    line-height:1.45;
+  }
+  h1{font-size:22px; margin:0 0 4px;}
+  h2{font-size:16px; margin:0 0 12px; border-bottom:1px solid var(--border); padding-bottom:8px;}
+  .subtitle{color:var(--muted); margin:0 0 20px; font-size:13px;}
+  .wrap{max-width:900px; margin:0 auto;}
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px 20px; margin-bottom:16px;}
+  label{display:block; font-size:13px; font-weight:600; margin-bottom:4px; color:var(--text);}
+  .hint{font-size:12px; color:var(--muted); margin:2px 0 8px;}
+  input[type=text], select{
+    width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px;
+    font-size:14px; background:#fff; color:var(--text);
+  }
+  .row{display:flex; gap:16px; flex-wrap:wrap;}
+  .row > div{flex:1; min-width:200px;}
+  button{
+    cursor:pointer; border:1px solid var(--border); background:#fff; color:var(--text);
+    padding:7px 12px; border-radius:6px; font-size:13px; font-weight:600;
+  }
+  button:hover{border-color:var(--accent);}
+  button:disabled{opacity:0.4; cursor:not-allowed;}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent);}
+  button.primary:hover{opacity:0.92;}
+  button.danger{color:var(--bad); border-color:var(--bad);}
+  button.small{padding:4px 9px; font-size:12px;}
+  .btn-group{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;}
+
+  .word-row{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; background:#fafbfc;
+  }
+  .word-row.scored{background:var(--accent-light); border-color:#c4d2ff;}
+  .word-name{font-weight:600; min-width:130px;}
+  .word-meta{font-size:12px; color:var(--muted); flex:1;}
+  .score-buttons button.active-correct{background:var(--good); color:#fff; border-color:var(--good);}
+  .score-buttons button.active-incorrect{background:var(--bad); color:#fff; border-color:var(--bad);}
+
+  .order-list{font-size:13px; color:var(--muted); margin-top:8px;}
+  .order-list ol{margin:4px 0 0; padding-left:20px;}
+
+  .checklist{display:flex; flex-wrap:wrap; gap:8px;}
+  .checklist label.chip{
+    display:flex; align-items:center; gap:6px; border:1px solid var(--border); border-radius:20px;
+    padding:6px 12px; font-size:13px; font-weight:500; cursor:pointer; background:#fafbfc;
+  }
+  .checklist label.chip.checked{background:var(--accent-light); border-color:var(--accent);}
+  .checklist input{margin:0;}
+  .count-badge{font-size:12px; font-weight:700; padding:2px 8px; border-radius:10px; background:var(--border);}
+  .count-badge.ok{background:#d3f9d8; color:#2b8a3e;}
+  .count-badge.over{background:#ffe3e3; color:#c92a2a;}
+
+  .status{font-size:13px; padding:8px 10px; border-radius:6px; margin-bottom:14px;}
+  .status.ok{background:#d3f9d8; color:#2b8a3e;}
+  .status.none{background:#fff3bf; color:#997404;}
+
+  textarea{width:100%; min-height:70px; font-family:monospace; font-size:12px; padding:8px; border:1px solid var(--border); border-radius:6px;}
+  table{width:100%; border-collapse:collapse; font-size:12px; margin-top:10px;}
+  table th, table td{border:1px solid var(--border); padding:4px 6px; text-align:left;}
+  table th{background:#f1f3f5;}
+  details summary{cursor:pointer; font-weight:600; font-size:13px; margin-bottom:6px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Spelling & Story Coder</h1>
+  <p class="subtitle">Data is saved automatically in this browser as you go. Export CSV / JSON backups regularly.</p>
+
+  <!-- PARTICIPANT PANEL -->
+  <div class="panel">
+    <h2>Participant</h2>
+    <div class="row">
+      <div>
+        <label>Participant ID</label>
+        <input type="text" id="participantId" placeholder="e.g. P001">
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="primary" id="loadBtn">Load / start participant</button>
+      <button class="danger" id="clearBtn">Clear this participant's data</button>
+    </div>
+    <div id="statusBox" class="status none" style="margin-top:12px;">No participant loaded.</div>
+  </div>
+
+  <div id="formArea" style="display:none;">
+
+    <!-- PARTICIPANT DETAILS -->
+    <div class="panel">
+      <h2>Participant Details</h2>
+      <div class="row">
+        <div>
+          <label>Control Participant ID</label>
+          <input type="text" id="controlParticipantId" placeholder="e.g. C001">
+          <p class="hint">This is linked to the Participant ID above, not a separate participant record.</p>
+        </div>
+        <div>
+          <label>Story Order</label>
+          <select id="storyOrder">
+            <option value="">-- select --</option>
+            <option value="high_to_control">High Preference → Control</option>
+            <option value="control_to_high">Control → High Preference</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRE-SPELLING -->
+    <div class="panel">
+      <h2>Pre-Spelling Test</h2>
+      <p class="hint">Words are listed alphabetically. Click Correct / Incorrect for each word as it is presented. Order is recorded automatically in the sequence you score them.</p>
+      <div id="preSpellingList"></div>
+      <div class="order-list" id="preSpellingOrder"></div>
+    </div>
+
+    <!-- STORY 1 -->
+    <div class="panel">
+      <h2>Story 1</h2>
+      <div style="margin-bottom:14px;">
+        <label>Shown Target Words <span class="count-badge" id="story1PreCount">0 / 2</span></label>
+        <div class="checklist" id="story1PreList"></div>
+      </div>
+      <div>
+        <label>Story Target Words <span class="count-badge" id="story1ShownCount">0 / 4</span></label>
+        <div class="checklist" id="story1ShownList"></div>
+      </div>
+    </div>
+
+    <!-- STORY 2 -->
+    <div class="panel">
+      <h2>Story 2</h2>
+      <div style="margin-bottom:14px;">
+        <label>Shown Target Words <span class="count-badge" id="story2PreCount">0 / 2</span></label>
+        <div class="checklist" id="story2PreList"></div>
+      </div>
+      <div>
+        <label>Story Target Words <span class="count-badge" id="story2ShownCount">0 / 4</span></label>
+        <div class="checklist" id="story2ShownList"></div>
+      </div>
+    </div>
+
+    <!-- POST-SPELLING -->
+    <div class="panel">
+      <h2>Post-Spelling Test</h2>
+      <p class="hint">Words are listed alphabetically. Click Correct / Incorrect for each word as it is presented. Order is recorded automatically.</p>
+      <div id="postSpellingList"></div>
+      <div class="order-list" id="postSpellingOrder"></div>
+    </div>
+
+    <!-- REVIEW -->
+    <div class="panel">
+      <h2>Review this participant's data</h2>
+      <details>
+        <summary>Show summary table</summary>
+        <div id="reviewTable"></div>
+      </details>
+    </div>
+
+  </div>
+
+  <!-- SAVED PARTICIPANTS -->
+  <div class="panel">
+    <h2>Participants saved in this browser</h2>
+    <p class="hint">If a participant you expect isn't listed here, you're likely viewing this tool from a different browser/file copy than the one you entered that data in. Always use the same published link (GitHub Pages URL) to keep everything in one place.</p>
+    <div id="savedParticipantsBox"></div>
+  </div>
+
+  <!-- EXPORT PANEL -->
+  <div class="panel">
+    <h2>Export</h2>
+    <div class="btn-group">
+      <button id="exportCurrentBtn">Export this participant (CSV)</button>
+      <button id="exportAllBtn">Export ALL participants (CSV)</button>
+      <button id="downloadBackupBtn">Download full backup (JSON)</button>
+      <label class="small" style="display:inline-block;">
+        <input type="file" id="restoreFile" accept="application/json" style="display:none;">
+        <button id="restoreBtn" type="button">Restore from backup</button>
+      </label>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const WORDS = ["Sedan","Hazardous","Incandescent","Weary","Dejected","Lugubrious","Depleted","Submerge","Ascend","Apparel","Torrent","Peruse"];
+const ALPHA_WORDS = [...WORDS].sort((a,b) => a.localeCompare(b));
+const STORAGE_KEY = "spelling_story_coder_v1";
+
+function loadAllData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }catch(e){ return {}; }
+}
+function saveAllData(all){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+}
+function blankParticipant(){
+  return {
+    controlParticipantId: "",
+    storyOrder: "",
+    preSpelling: [],   // array of {word, score} in scored order
+    postSpelling: [],
+    story1: { preTaught: [], shown: [] },
+    story2: { preTaught: [], shown: [] }
+  };
+}
+
+let allData = loadAllData();
+let currentId = null;
+let current = null;
+
+const $ = id => document.getElementById(id);
+
+function setStatus(msg, ok){
+  const box = $("statusBox");
+  box.textContent = msg;
+  box.className = "status " + (ok ? "ok" : "none");
+}
+
+function saveCurrent(){
+  if(!currentId) return;
+  allData[currentId] = current;
+  saveAllData(allData);
+}
+
+function loadParticipant(){
+  const id = $("participantId").value.trim();
+  if(!id){ alert("Enter a Participant ID first."); return; }
+  currentId = id;
+  if(allData[id]){
+    current = allData[id];
+    setStatus(`Loaded existing data for "${id}".`, true);
+  }else{
+    current = blankParticipant();
+    allData[id] = current;
+    saveAllData(allData);
+    setStatus(`Started new record for "${id}".`, true);
+  }
+  $("controlParticipantId").value = current.controlParticipantId || "";
+  $("storyOrder").value = current.storyOrder || "";
+  $("formArea").style.display = "block";
+  renderAll();
+}
+
+function clearParticipant(){
+  if(!currentId){ alert("Load a participant first."); return; }
+  if(!confirm(`Clear all data for participant "${currentId}"? This cannot be undone.`)) return;
+  current = blankParticipant();
+  allData[currentId] = current;
+  saveAllData(allData);
+  $("controlParticipantId").value = "";
+  $("storyOrder").value = "";
+  renderAll();
+  setStatus(`Cleared data for "${currentId}".`, true);
+}
+
+// ---- Spelling section rendering ----
+function renderSpellingSection(sectionKey, listElId, orderElId){
+  const listEl = $(listElId);
+  listEl.innerHTML = "";
+  const entries = current[sectionKey]; // [{word, score}]
+  ALPHA_WORDS.forEach(word => {
+    const entry = entries.find(e => e.word === word);
+    const row = document.createElement("div");
+    row.className = "word-row" + (entry ? " scored" : "");
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "word-name";
+    nameEl.textContent = word;
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "word-meta";
+    if(entry){
+      const pos = entries.indexOf(entry) + 1;
+      metaEl.textContent = `Order: ${pos} · Score: ${entry.score}`;
+    } else {
+      metaEl.textContent = "Not yet scored";
+    }
+
+    const btnGroup = document.createElement("div");
+    btnGroup.className = "score-buttons btn-group";
+
+    const correctBtn = document.createElement("button");
+    correctBtn.className = "small" + (entry && entry.score === 1 ? " active-correct" : "");
+    correctBtn.textContent = "Correct";
+    correctBtn.onclick = () => scoreWord(sectionKey, word, 1);
+
+    const incorrectBtn = document.createElement("button");
+    incorrectBtn.className = "small" + (entry && entry.score === 0 ? " active-incorrect" : "");
+    incorrectBtn.textContent = "Incorrect";
+    incorrectBtn.onclick = () => scoreWord(sectionKey, word, 0);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "small";
+    removeBtn.textContent = "Remove";
+    removeBtn.disabled = !entry;
+    removeBtn.onclick = () => removeWordScore(sectionKey, word);
+
+    btnGroup.appendChild(correctBtn);
+    btnGroup.appendChild(incorrectBtn);
+    btnGroup.appendChild(removeBtn);
+
+    row.appendChild(nameEl);
+    row.appendChild(metaEl);
+    row.appendChild(btnGroup);
+    listEl.appendChild(row);
+  });
+
+  // order summary
+  const orderEl = $(orderElId);
+  if(entries.length === 0){
+    orderEl.innerHTML = "<em>No words scored yet.</em>";
+  } else {
+    orderEl.innerHTML = "Scoring order:<ol>" +
+      entries.map(e => `<li>${e.word} — ${e.score === 1 ? "Correct" : "Incorrect"}</li>`).join("") +
+      "</ol>";
+  }
+}
+
+function scoreWord(sectionKey, word, score){
+  const entries = current[sectionKey];
+  const existing = entries.find(e => e.word === word);
+  if(existing){
+    existing.score = score; // update score, keep original order position
+  } else {
+    entries.push({word, score});
+  }
+  saveCurrent();
+  renderAll();
+}
+
+function removeWordScore(sectionKey, word){
+  current[sectionKey] = current[sectionKey].filter(e => e.word !== word);
+  saveCurrent();
+  renderAll();
+}
+
+// ---- Story checklist rendering ----
+function renderChecklist(storyKey, subKey, listElId, countElId, max){
+  const listEl = $(listElId);
+  listEl.innerHTML = "";
+  const selected = current[storyKey][subKey];
+  ALPHA_WORDS.forEach(word => {
+    const id = `${storyKey}_${subKey}_${word}`;
+    const checked = selected.includes(word);
+    const label = document.createElement("label");
+    label.className = "chip" + (checked ? " checked" : "");
+    label.innerHTML = `<input type="checkbox" ${checked ? "checked" : ""} id="${id}"> ${word}`;
+    const input = label.querySelector("input");
+    input.disabled = !checked && selected.length >= max;
+    input.onchange = () => toggleChecklistWord(storyKey, subKey, word, max);
+    listEl.appendChild(label);
+  });
+  const countEl = $(countElId);
+  countEl.textContent = `${selected.length} / ${max}`;
+  countEl.className = "count-badge " + (selected.length === max ? "ok" : (selected.length > max ? "over" : ""));
+}
+
+function toggleChecklistWord(storyKey, subKey, word, max){
+  const arr = current[storyKey][subKey];
+  const idx = arr.indexOf(word);
+  if(idx >= 0){
+    arr.splice(idx, 1);
+  } else {
+    if(arr.length >= max) return;
+    arr.push(word);
+  }
+  saveCurrent();
+  renderAll();
+}
+
+// ---- Review table ----
+function renderReview(){
+  const rows = [];
+  rows.push(["Field", "Value"]);
+  rows.push(["Participant ID", currentId]);
+  rows.push(["Control Participant ID", current.controlParticipantId]);
+  rows.push(["Story Order", current.storyOrder]);
+  rows.push(["Pre-Spelling order/scores", current.preSpelling.map(e=>`${e.word}(${e.score})`).join(", ")]);
+  rows.push(["Story 1 pre-taught", current.story1.preTaught.join(", ")]);
+  rows.push(["Story 1 shown", current.story1.shown.join(", ")]);
+  rows.push(["Story 2 pre-taught", current.story2.preTaught.join(", ")]);
+  rows.push(["Story 2 shown", current.story2.shown.join(", ")]);
+  rows.push(["Post-Spelling order/scores", current.postSpelling.map(e=>`${e.word}(${e.score})`).join(", ")]);
+
+  const table = document.createElement("table");
+  rows.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    r.forEach(c => {
+      const cell = document.createElement(i === 0 ? "th" : "td");
+      cell.textContent = c;
+      tr.appendChild(cell);
+    });
+    table.appendChild(tr);
+  });
+  $("reviewTable").innerHTML = "";
+  $("reviewTable").appendChild(table);
+}
+
+function renderSavedParticipants(){
+  const box = $("savedParticipantsBox");
+  const ids = Object.keys(allData);
+  if(ids.length === 0){
+    box.innerHTML = "<em>No participants saved yet.</em>";
+    return;
+  }
+  box.innerHTML = `<p style="margin:0 0 8px;"><strong>${ids.length}</strong> participant(s) saved: ${ids.map(id => csvEscapeHtml(id)).join(", ")}</p>`;
+}
+
+function csvEscapeHtml(s){
+  const div = document.createElement("div");
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+function renderAll(){
+  renderSavedParticipants();
+  if(!current) return;
+  renderSpellingSection("preSpelling", "preSpellingList", "preSpellingOrder");
+  renderSpellingSection("postSpelling", "postSpellingList", "postSpellingOrder");
+  renderChecklist("story1", "preTaught", "story1PreList", "story1PreCount", 2);
+  renderChecklist("story1", "shown", "story1ShownList", "story1ShownCount", 4);
+  renderChecklist("story2", "preTaught", "story2PreList", "story2PreCount", 2);
+  renderChecklist("story2", "shown", "story2ShownList", "story2ShownCount", 4);
+  renderReview();
+}
+
+// Show the saved-participants list immediately on page load, even before any participant is loaded
+renderSavedParticipants();
+
+// ---- Top-level field bindings ----
+$("controlParticipantId").addEventListener("input", () => {
+  if(!current) return;
+  current.controlParticipantId = $("controlParticipantId").value;
+  saveCurrent();
+});
+$("storyOrder").addEventListener("change", () => {
+  if(!current) return;
+  current.storyOrder = $("storyOrder").value;
+  saveCurrent();
+});
+$("loadBtn").addEventListener("click", loadParticipant);
+$("clearBtn").addEventListener("click", clearParticipant);
+
+// ---- CSV export ----
+function csvEscape(val){
+  if(val === undefined || val === null) return "";
+  const s = String(val);
+  if(s.includes(",") || s.includes('"') || s.includes("\n")){
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+function participantToRow(id, data){
+  const row = {};
+  row["participant_id"] = id;
+  row["control_participant_id"] = data.controlParticipantId;
+  row["story_order"] = data.storyOrder;
+
+  for(let i = 0; i < WORDS.length; i++){
+    const w = WORDS[i];
+    const pre = data.preSpelling.find(e => e.word === w);
+    row[`pre_spelling_score_${w}`] = pre ? pre.score : "";
+    row[`pre_spelling_order_${w}`] = pre ? data.preSpelling.indexOf(pre) + 1 : "";
+  }
+  for(let i = 0; i < 2; i++){
+    row[`story1_preteach_${i+1}`] = data.story1.preTaught[i] || "";
+  }
+  for(let i = 0; i < 4; i++){
+    row[`story1_shown_${i+1}`] = data.story1.shown[i] || "";
+  }
+  for(let i = 0; i < 2; i++){
+    row[`story2_preteach_${i+1}`] = data.story2.preTaught[i] || "";
+  }
+  for(let i = 0; i < 4; i++){
+    row[`story2_shown_${i+1}`] = data.story2.shown[i] || "";
+  }
+  for(let i = 0; i < WORDS.length; i++){
+    const w = WORDS[i];
+    const post = data.postSpelling.find(e => e.word === w);
+    row[`post_spelling_score_${w}`] = post ? post.score : "";
+    row[`post_spelling_order_${w}`] = post ? data.postSpelling.indexOf(post) + 1 : "";
+  }
+  return row;
+}
+
+function rowsToCsv(rows){
+  if(rows.length === 0) return "";
+  const headers = Object.keys(rows[0]);
+  const lines = [headers.map(csvEscape).join(",")];
+  rows.forEach(r => {
+    lines.push(headers.map(h => csvEscape(r[h])).join(","));
+  });
+  return lines.join("\n");
+}
+
+function downloadText(filename, text, mime){
+  const blob = new Blob([text], {type: mime || "text/plain"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+$("exportCurrentBtn").addEventListener("click", () => {
+  if(!currentId){ alert("Load a participant first."); return; }
+  const row = participantToRow(currentId, current);
+  const csv = rowsToCsv([row]);
+  downloadText(`${currentId}_data.csv`, csv, "text/csv");
+});
+
+$("exportAllBtn").addEventListener("click", () => {
+  const ids = Object.keys(allData);
+  if(ids.length === 0){ alert("No participant data saved yet."); return; }
+  const rows = ids.map(id => participantToRow(id, allData[id]));
+  const csv = rowsToCsv(rows);
+  downloadText("all_participants_data.csv", csv, "text/csv");
+});
+
+$("downloadBackupBtn").addEventListener("click", () => {
+  const json = JSON.stringify(allData, null, 2);
+  downloadText(`spelling_story_coder_backup_${Date.now()}.json`, json, "application/json");
+});
+
+$("restoreBtn").addEventListener("click", () => $("restoreFile").click());
+$("restoreFile").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try{
+      const restored = JSON.parse(evt.target.result);
+      if(!confirm("Restore from backup will merge into existing browser data (existing participants with the same ID will be overwritten). Continue?")) return;
+      allData = Object.assign({}, allData, restored);
+      saveAllData(allData);
+      alert("Restore complete.");
+      if(currentId && allData[currentId]){
+        current = allData[currentId];
+      }
+      renderAll();
+    }catch(err){
+      alert("Could not read that file as valid JSON backup.");
+    }
+  };
+  reader.readAsText(file);
+});
+</script>
+</body>
+</html>
